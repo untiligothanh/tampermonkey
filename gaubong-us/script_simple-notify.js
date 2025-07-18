@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         script_simple-notify
 // @namespace    http://tampermonkey.net/
-// @version      1.0.0
+// @version      1.0.1
 // @description  try to take over the world!
 // @author       You
 // @match        */*
@@ -20,7 +20,10 @@
     document.head.appendChild(link);
 
     window.alert = function(str) {
-        new Notify({
+        // close old notification if exists
+        window.keepNotify?.close();
+
+        window.keepNotify = new Notify({
             text: str,
         })
         if(window.handlerAlert){
