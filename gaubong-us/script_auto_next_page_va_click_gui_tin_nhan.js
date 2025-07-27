@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Script auto next page và click gửi tin nhắn gấu bông
 // @namespace    http://tampermonkey.net/
-// @version      1.0.2
+// @version      1.0.3
 // @description  try to take over the world!
 // @author       You
 // @match        https://gaubong.us/users/online/nu*
@@ -10,8 +10,9 @@
 // @require      https://cdn.jsdelivr.net/npm/simple-notify/dist/simple-notify.min.js
 // ==/UserScript==
 
-(function() {
+(function () {
     'use strict';
+    const IdBypass = ['1140814']
 
     async function processPage() {
         const buttons = document.querySelectorAll('button.btn.btn-dark.icon-mail');
@@ -23,6 +24,11 @@
             }
 
             console.log('Không thấy #messenger_box, click button...');
+            const userid = button.getAttribute('getid');
+            if( IdBypass.includes(userid) ){
+                console.log(`Bỏ qua người dùng có ID: ${userid}`);
+                continue; // Bỏ qua người dùng này
+            }
             button.click();
 
             // Đợi 1s sau mỗi click
