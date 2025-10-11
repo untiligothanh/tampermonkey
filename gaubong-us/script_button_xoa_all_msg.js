@@ -5,6 +5,7 @@
 // @description  Thêm một nút để xóa tất cả các mục cùng một lúc.
 // @author       Gemini
 // @match        https://gaubong.us/*
+// @icon         https://www.google.com/s2/favicons?sz=64&domain=gaubong.us
 // @grant        none
 // ==/UserScript==
 
