@@ -8,6 +8,8 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=gaubong.us
 // @grant        none
 // @require      https://cdn.jsdelivr.net/npm/simple-notify/dist/simple-notify.min.js
+// @downloadURL  https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_auto_next_page_va_click_gui_tin_nhan.js?a=1
+// @updateURL    https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_auto_next_page_va_click_gui_tin_nhan.js?a=1
 // ==/UserScript==
 
 (function () {

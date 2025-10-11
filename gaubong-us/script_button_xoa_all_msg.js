@@ -7,6 +7,8 @@
 // @match        https://gaubong.us/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=gaubong.us
 // @grant        none
+// @downloadURL  https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_button_xoa_all_msg.js?a=1
+// @updateURL    https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_button_xoa_all_msg.js?a=1
 // ==/UserScript==
 
 (function() {

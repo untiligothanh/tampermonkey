@@ -7,6 +7,9 @@
 // @match        https://gaubong.us/users/online/nu*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=gaubong.us
 // @grant        none
+// @downloadURL  https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_auto_send_first_tin_nhan.js?a=1
+// @updateURL    https://raw.githubusercontent.com/untiligothanh/tampermonkey/refs/heads/main/gaubong-us/script_auto_send_first_tin_nhan.js?a=1
+
 // ==/UserScript==
 
 (function() {
