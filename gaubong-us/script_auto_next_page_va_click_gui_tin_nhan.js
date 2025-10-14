@@ -20,6 +20,12 @@
         const buttons = document.querySelectorAll('button.btn.btn-dark.icon-mail');
 
         for (const button of buttons) {
+            while (document.getElementsByClassName('card bg-default fixed top-0 bottom-0 left-0 right-0 m-auto max-w-2xl z-50').length>0) {
+                console.log('Đã tồn tại #messenger_box, đợi 5 giây...');
+                await new Promise(resolve => setTimeout(resolve, 3500));
+            }
+
+            console.log('Không thấy #messenger_box, click button...');
             const userid = button.getAttribute('getid');
             if( IdBypass.includes(userid) ){
                 console.log(`Bỏ qua người dùng có ID: ${userid}`);
