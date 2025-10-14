@@ -20,12 +20,6 @@
         const buttons = document.querySelectorAll('button.btn.btn-dark.icon-mail');
 
         for (const button of buttons) {
-            while (document.querySelector('#messenger_box')) {
-                console.log('Đã tồn tại #messenger_box, đợi 5 giây...');
-                await new Promise(resolve => setTimeout(resolve, 3500));
-            }
-
-            console.log('Không thấy #messenger_box, click button...');
             const userid = button.getAttribute('getid');
             if( IdBypass.includes(userid) ){
                 console.log(`Bỏ qua người dùng có ID: ${userid}`);
@@ -42,22 +36,55 @@
     }
 
     function goToNextPageOrRestart() {
-        const nextPageLink = Array.from(document.querySelectorAll('a.pagenav'))
-            .find(a => a.textContent.trim() === '>>');
-
-        if (nextPageLink) {
-            console.log('Tìm thấy trang kế tiếp, chuyển sang trang tiếp theo...');
-            nextPageLink.click(); // Tự động chuyển trang
-        } else {
-            console.log('Không tìm thấy nút ">>", quay lại trang 1 để bắt đầu lại...');
-            const url = new URL(window.location.href);
-            url.searchParams.set('page', '1');
-            window.location.href = url.toString(); // Quay lại page 1
+        const size = document.getElementsByClassName('Control Control-active').length;
+        if( size <2 ){
+            navigatePage(false)
+        }else {
+            navigatePage(true)
         }
         setTimeout(() => {
             processPage();
         }, 3000);
+    };
+
+    function navigatePage(hasNext) {
+        const currentUrl = document.location.href;
+
+        try {
+            const url = new URL(currentUrl);
+            const params = url.searchParams;
+
+            // Lấy giá trị 'page' hiện tại. Mặc định là '1' nếu không có.
+            const currentPage = parseInt(params.get('page')) || 1;
+
+            let targetPage;
+
+            if (hasNext === true) {
+                // Nếu có trang tiếp theo, tăng số trang lên 1
+                targetPage = currentPage + 1;
+            } else {
+                // Nếu không có trang tiếp theo (false), luôn chuyển về trang 1
+                targetPage = 1;
+            }
+
+            // Đặt giá trị mới cho tham số 'page'
+            params.set('page', targetPage);
+
+            const newUrl = url.toString();
+
+            console.log(`Trang hiện tại: ${currentPage}`);
+            console.log(`Logic điều hướng (hasNext): ${hasNext}`);
+            console.log(`Trang đích: ${targetPage}`);
+            console.log(`Đang điều hướng đến: ${newUrl}`);
+
+            // Điều hướng trình duyệt đến URL mới
+            window.location.href = newUrl;
+
+        } catch (e) {
+            console.error("Lỗi khi xử lý URL:", e);
+        }
     }
+
 
     setTimeout(() => {
         processPage();
