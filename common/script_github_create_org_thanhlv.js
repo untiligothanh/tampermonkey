@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         GitHub Auto-fill Organization Form
 // @namespace    http://tampermonkey.net/
-// @version      1.8
-// @description  Random Organization name (không ký tự đặc biệt + giây thứ N trong ngày), tự điền Contact email @thanhlv.com, chọn My personal account và tự đồng ý Terms of Service
+// @version      1.9
+// @description  Random Organization name / Username (không ký tự đặc biệt + giây thứ N trong ngày), tự điền Email @thanhlv.com cho trang tạo Organization và trang Signup (chọn My personal account và đồng ý Terms of Service trên trang tạo Organization)
 // @match        https://github.com/account/organizations/new*
+// @match        https://github.com/signup*
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -91,19 +92,20 @@
         return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     }
 
-    function generateOrgData() {
+    function generateAccountData() {
         const adj = sanitizeAlphanumeric(
             CONFIG.adjectives[Math.floor(Math.random() * CONFIG.adjectives.length)]
         );
         const noun = sanitizeAlphanumeric(
             CONFIG.nouns[Math.floor(Math.random() * CONFIG.nouns.length)]
         );
-        const orgName = `${adj}${noun}${getSecondOfDay()}`;
-        const contactEmail = `${orgName}@${CONFIG.emailDomain}`;
-        return { orgName, contactEmail };
+        const name = `${adj}${noun}${getSecondOfDay()}`;
+        const email = `${name}@${CONFIG.emailDomain}`;
+        return { name, email };
     }
 
-    let orgData = generateOrgData();
+    let accountData = generateAccountData();
+    let lastPathname = window.location.pathname;
 
     function setNativeValue(element, value) {
         if (!element || !value) return false;
@@ -121,10 +123,76 @@
             element.value = value;
         }
 
-        element.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        const inputEvent =
+            typeof InputEvent === 'function'
+                ? new InputEvent('input', {
+                      bubbles: true,
+                      composed: true,
+                      data: value,
+                      inputType: 'insertText',
+                  })
+                : new Event('input', { bubbles: true, composed: true });
+
+        element.dispatchEvent(inputEvent);
         element.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
         element.dispatchEvent(new Event('blur', { bubbles: true }));
         return true;
+    }
+
+    function attachUserEditGuard(element) {
+        if (!element || element.dataset.autoFillGuardAttached === 'true') return;
+        element.dataset.autoFillGuardAttached = 'true';
+        element.addEventListener('input', (event) => {
+            if (event.isTrusted) {
+                element.dataset.userEdited = 'true';
+            }
+        });
+    }
+
+    function fillInputIfEmpty(element, value) {
+        if (!element || !value) return false;
+        attachUserEditGuard(element);
+        if (element.dataset.userEdited === 'true' || element.value) {
+            return false;
+        }
+        return setNativeValue(element, value);
+    }
+
+    function isUsableInput(el, disallowedTypes = ['hidden']) {
+        if (!el || el.disabled || el.readOnly) return false;
+        if (disallowedTypes.includes(el.type)) return false;
+        if (el.hidden || el.closest('[hidden]')) return false;
+        return true;
+    }
+
+    function getInputContextText(input) {
+        const parts = [];
+        const root = input.getRootNode?.() || document;
+
+        const aria = input.getAttribute('aria-label');
+        if (aria) parts.push(aria);
+
+        const placeholder = input.getAttribute('placeholder');
+        if (placeholder) parts.push(placeholder);
+
+        if (input.id && root.querySelector) {
+            const forLabel = root.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+            if (forLabel?.textContent) parts.push(forLabel.textContent);
+        }
+
+        const closestLabel = input.closest('label');
+        if (closestLabel?.textContent) parts.push(closestLabel.textContent);
+
+        const labelledBy = input.getAttribute('aria-labelledby');
+        if (labelledBy && root.querySelector) {
+            for (const refId of labelledBy.split(/\s+/)) {
+                if (!refId) continue;
+                const refEl = root.querySelector(`#${CSS.escape(refId)}`);
+                if (refEl?.textContent) parts.push(refEl.textContent);
+            }
+        }
+
+        return parts.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
     }
 
     function queryAllDeep(selector, root = document) {
@@ -357,37 +425,126 @@
         }
     }
 
-    function fillOrgForm() {
-        if (!window.location.pathname.startsWith('/account/organizations/new')) {
-            return;
+    function findSignupEmailInput() {
+        const selectors = [
+            'input#email',
+            'input[name="user[email]"]',
+            'input[name="email"]',
+            'input[autocomplete="email"]',
+            'input[type="email"]',
+            'input[name*="email"]',
+        ];
+        const disallowedTypes = ['hidden', 'password', 'submit', 'checkbox', 'radio'];
+
+        for (const sel of selectors) {
+            const found = queryAllDeep(sel).find((el) => isUsableInput(el, disallowedTypes));
+            if (found) return found;
         }
 
+        const inputs = queryAllDeep('input').filter((el) => isUsableInput(el, disallowedTypes));
+        for (const input of inputs) {
+            if (getInputContextText(input).includes('email')) {
+                return input;
+            }
+        }
+
+        return null;
+    }
+
+    function findSignupUsernameInput(excludeEl = null) {
+        const selectors = [
+            'input#login',
+            'input[name="user[login]"]',
+            'input[name="login"]',
+            'input[name="username"]',
+            'input[autocomplete="username"]',
+            'input[id*="login"]',
+            'input[id*="username"]',
+            'input[name*="login"]',
+            'input[name*="username"]',
+        ];
+        const disallowedTypes = ['hidden', 'email', 'password', 'submit', 'checkbox', 'radio'];
+
+        for (const sel of selectors) {
+            const found = queryAllDeep(sel).find(
+                (el) => el !== excludeEl && isUsableInput(el, disallowedTypes)
+            );
+            if (found) return found;
+        }
+
+        const inputs = queryAllDeep('input').filter(
+            (el) => el !== excludeEl && isUsableInput(el, disallowedTypes)
+        );
+        for (const input of inputs) {
+            if (getInputContextText(input).includes('username')) {
+                return input;
+            }
+        }
+
+        return null;
+    }
+
+    function isOrgPage(pathname = window.location.pathname) {
+        return pathname.startsWith('/account/organizations/new');
+    }
+
+    function isSignupPage(pathname = window.location.pathname) {
+        return /^\/signup(?:\/|$)/.test(pathname);
+    }
+
+    function fillOrgForm() {
         const orgInput = findOrgInput();
         const emailInput = findEmailInput();
 
-        if (orgInput && !orgInput.value) {
-            setNativeValue(orgInput, orgData.orgName);
-        }
-        if (emailInput && !emailInput.value) {
-            setNativeValue(emailInput, orgData.contactEmail);
-        }
+        fillInputIfEmpty(orgInput, accountData.name);
+        fillInputIfEmpty(emailInput, accountData.email);
         selectPersonalAccount();
         acceptTermsOfService();
     }
 
-    fillOrgForm();
+    function fillSignupForm() {
+        const emailInput = findSignupEmailInput();
+        const usernameInput = findSignupUsernameInput(emailInput);
+
+        fillInputIfEmpty(emailInput, accountData.email);
+        fillInputIfEmpty(usernameInput, accountData.name);
+    }
+
+    function fillCurrentPage() {
+        const currentPathname = window.location.pathname;
+        if (currentPathname !== lastPathname) {
+            lastPathname = currentPathname;
+            accountData = generateAccountData();
+        }
+
+        if (isOrgPage(currentPathname)) {
+            fillOrgForm();
+            return;
+        }
+
+        if (isSignupPage(currentPathname)) {
+            fillSignupForm();
+        }
+    }
+
+    fillCurrentPage();
 
     const observer = new MutationObserver(() => {
-        fillOrgForm();
+        fillCurrentPage();
     });
 
-    observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-    });
+    if (document.body) {
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['hidden'],
+        });
+    }
 
     document.addEventListener('turbo:load', () => {
-        orgData = generateOrgData();
-        fillOrgForm();
+        lastPathname = window.location.pathname;
+        accountData = generateAccountData();
+        fillCurrentPage();
     });
 })();
