@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub Auto-fill Organization Form
 // @namespace    http://tampermonkey.net/
-// @version      1.4
-// @description  Random Organization name (không ký tự đặc biệt + yymmdd), tự điền Contact email @thanhlv.com và chọn My personal account
+// @version      1.5
+// @description  Random Organization name (không ký tự đặc biệt + yymmdd), tự điền Contact email @thanhlv.com, chọn My personal account và tự đồng ý Terms of Service
 // @match        https://github.com/account/organizations/new*
 // @grant        none
 // @run-at       document-idle
@@ -199,6 +199,111 @@
         }
     }
 
+    function getCheckboxContextText(checkbox) {
+        const parts = [];
+        const root = checkbox.getRootNode?.() || document;
+
+        if (checkbox.id && root.querySelector) {
+            const forLabel = root.querySelector(`label[for="${CSS.escape(checkbox.id)}"]`);
+            if (forLabel?.textContent) parts.push(forLabel.textContent);
+        }
+
+        const closestLabel = checkbox.closest('label');
+        if (closestLabel?.textContent) parts.push(closestLabel.textContent);
+
+        const labelledBy = checkbox.getAttribute('aria-labelledby');
+        if (labelledBy && root.querySelector) {
+            for (const refId of labelledBy.split(/\s+/)) {
+                if (!refId) continue;
+                const refEl = root.querySelector(`#${CSS.escape(refId)}`);
+                if (refEl?.textContent) parts.push(refEl.textContent);
+            }
+        }
+
+        const ariaLabel = checkbox.getAttribute('aria-label');
+        if (ariaLabel) parts.push(ariaLabel);
+
+        const wrapper = checkbox.closest('.form-checkbox, .FormControl-checkbox-wrap, .checkbox, p, li, div');
+        if (wrapper && wrapper.querySelectorAll('input[type="checkbox"]').length === 1 && wrapper.textContent) {
+            parts.push(wrapper.textContent);
+        }
+
+        return parts.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    function isTermsOfServiceText(text) {
+        return (
+            text.includes('i hereby accept the terms of service') ||
+            (text.includes('terms of service') &&
+                (text.includes('privacy statement') ||
+                    text.includes('hereby accept') ||
+                    text.includes('accept') ||
+                    text.includes('agree')))
+        );
+    }
+
+    function acceptTermsOfService() {
+        const checkboxes = queryAllDeep('input[type="checkbox"]');
+        for (const checkbox of checkboxes) {
+            if (checkbox.disabled) continue;
+
+            const name = (checkbox.name || '').toLowerCase();
+            const id = (checkbox.id || '').toLowerCase();
+            const text = getCheckboxContextText(checkbox);
+
+            const isTermsCheckbox =
+                isTermsOfServiceText(text) ||
+                name.includes('terms_of_service') ||
+                name.includes('terms') ||
+                id.includes('terms_of_service') ||
+                id.includes('terms');
+
+            if (!isTermsCheckbox) continue;
+
+            if (checkbox.checked || checkbox.dataset.autoAccepted === 'true') {
+                return;
+            }
+
+            checkbox.dataset.autoAccepted = 'true';
+            checkbox.click();
+
+            if (!checkbox.checked) {
+                const checkedSetter = Object.getOwnPropertyDescriptor(
+                    HTMLInputElement.prototype,
+                    'checked'
+                )?.set;
+                if (checkedSetter) {
+                    checkedSetter.call(checkbox, true);
+                } else {
+                    checkbox.checked = true;
+                }
+                checkbox.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+                checkbox.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+            }
+            return;
+        }
+
+        const ariaCheckboxes = queryAllDeep('[role="checkbox"]');
+        for (const el of ariaCheckboxes) {
+            if (el.getAttribute('aria-disabled') === 'true') continue;
+
+            const text = `${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+
+            if (!isTermsOfServiceText(text)) continue;
+
+            if (el.getAttribute('aria-checked') === 'true' || el.dataset.autoAccepted === 'true') {
+                return;
+            }
+
+            el.dataset.autoAccepted = 'true';
+            el.click();
+            return;
+        }
+    }
+
     function fillOrgForm() {
         if (!window.location.pathname.startsWith('/account/organizations/new')) {
             return;
@@ -214,6 +319,7 @@
             setNativeValue(emailInput, orgData.contactEmail);
         }
         selectPersonalAccount();
+        acceptTermsOfService();
     }
 
     fillOrgForm();
