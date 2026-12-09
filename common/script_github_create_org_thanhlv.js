@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub Auto-fill Organization Form
 // @namespace    http://tampermonkey.net/
-// @version      1.7
-// @description  Random Organization name (không ký tự đặc biệt + yymmdd), tự điền Contact email @thanhlv.com, chọn My personal account và tự đồng ý Terms of Service
+// @version      1.8
+// @description  Random Organization name (không ký tự đặc biệt + giây thứ N trong ngày), tự điền Contact email @thanhlv.com, chọn My personal account và tự đồng ý Terms of Service
 // @match        https://github.com/account/organizations/new*
 // @grant        none
 // @run-at       document-idle
@@ -78,12 +78,13 @@
         ],
     };
 
-    function getYYMMDD() {
+    function getSecondOfDay() {
         const now = new Date();
-        const yy = String(now.getFullYear()).slice(-2);
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        return `${yy}${mm}${dd}`;
+        const seconds =
+            now.getHours() * 3600 +
+            now.getMinutes() * 60 +
+            now.getSeconds();
+        return String(seconds);
     }
 
     function sanitizeAlphanumeric(str) {
@@ -97,7 +98,7 @@
         const noun = sanitizeAlphanumeric(
             CONFIG.nouns[Math.floor(Math.random() * CONFIG.nouns.length)]
         );
-        const orgName = `${adj}${noun}${getYYMMDD()}`;
+        const orgName = `${adj}${noun}${getSecondOfDay()}`;
         const contactEmail = `${orgName}@${CONFIG.emailDomain}`;
         return { orgName, contactEmail };
     }
