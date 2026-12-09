@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub Auto-fill Organization Form
 // @namespace    http://tampermonkey.net/
-// @version      1.9
-// @description  Random Organization name / Username (không ký tự đặc biệt + giây thứ N trong ngày), tự điền Email @thanhlv.com cho trang tạo Organization và trang Signup (chọn My personal account và đồng ý Terms of Service trên trang tạo Organization)
+// @version      1.10
+// @description  Random Organization name / Username (không ký tự đặc biệt + giây thứ N trong ngày), tự điền Email @thanhlv.com cho trang tạo Organization và tự điền Email, Password, Username cho trang Signup (chọn My personal account và đồng ý Terms of Service trên trang tạo Organization)
 // @match        https://github.com/account/organizations/new*
 // @match        https://github.com/signup*
 // @grant        none
@@ -14,6 +14,9 @@
 
     const CONFIG = {
         emailDomain: 'thanhlv.com',
+        // Cấu hình mật khẩu tự điền cho trang https://github.com/signup (để rỗng '' nếu không muốn tự điền)
+        // GitHub yêu cầu >= 15 ký tự hoặc >= 8 ký tự có chữ thường và số
+        password: 'jEgs8DggajgaJrmh',
         // Chỉ dùng chữ thường và số, không ký tự đặc biệt
         adjectives: [
             'swift', 'bright', 'nova', 'hyper', 'cloud', 'pixel', 'lunar', 'solar',
@@ -484,6 +487,37 @@
         return null;
     }
 
+    function findSignupPasswordInput(excludeEls = []) {
+        const selectors = [
+            'input#password',
+            'input[name="user[password]"]',
+            'input[name="password"]',
+            'input[autocomplete="new-password"]',
+            'input[type="password"]',
+            'input[id*="password"]',
+            'input[name*="password"]',
+        ];
+        const disallowedTypes = ['hidden', 'email', 'submit', 'checkbox', 'radio'];
+
+        for (const sel of selectors) {
+            const found = queryAllDeep(sel).find(
+                (el) => !excludeEls.includes(el) && isUsableInput(el, disallowedTypes)
+            );
+            if (found) return found;
+        }
+
+        const inputs = queryAllDeep('input').filter(
+            (el) => !excludeEls.includes(el) && isUsableInput(el, disallowedTypes)
+        );
+        for (const input of inputs) {
+            if (getInputContextText(input).includes('password')) {
+                return input;
+            }
+        }
+
+        return null;
+    }
+
     function isOrgPage(pathname = window.location.pathname) {
         return pathname.startsWith('/account/organizations/new');
     }
@@ -505,9 +539,13 @@
     function fillSignupForm() {
         const emailInput = findSignupEmailInput();
         const usernameInput = findSignupUsernameInput(emailInput);
+        const passwordInput = findSignupPasswordInput([emailInput, usernameInput]);
 
         fillInputIfEmpty(emailInput, accountData.email);
         fillInputIfEmpty(usernameInput, accountData.name);
+        if (CONFIG.password) {
+            fillInputIfEmpty(passwordInput, CONFIG.password);
+        }
     }
 
     function fillCurrentPage() {
