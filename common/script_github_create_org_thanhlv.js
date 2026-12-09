@@ -1,0 +1,234 @@
+// ==UserScript==
+// @name         GitHub Auto-fill Organization Form
+// @namespace    http://tampermonkey.net/
+// @version      1.4
+// @description  Random Organization name (không ký tự đặc biệt + yymmdd), tự điền Contact email @thanhlv.com và chọn My personal account
+// @match        https://github.com/account/organizations/new*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    const CONFIG = {
+        emailDomain: 'thanhlv.com',
+        // Chỉ dùng chữ thường và số, không ký tự đặc biệt
+        adjectives: [
+            'swift', 'bright', 'nova', 'hyper', 'cloud', 'pixel', 'lunar', 'solar',
+            'alpha', 'prime', 'next', 'clear', 'smart', 'rapid', 'zenith', 'apex',
+            'nordic', 'vibe', 'core', 'metro', 'solid', 'agile', 'cobalt', 'amber',
+        ],
+        nouns: [
+            'labs', 'studio', 'works', 'forge', 'stack', 'pulse', 'hub', 'cloud',
+            'craft', 'logic', 'wave', 'spark', 'flow', 'grid', 'nest', 'vault',
+            'bridge', 'nexus', 'orbit', 'shift', 'scale', 'box', 'byte', 'team',
+        ],
+    };
+
+    function getYYMMDD() {
+        const now = new Date();
+        const yy = String(now.getFullYear()).slice(-2);
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        return `${yy}${mm}${dd}`;
+    }
+
+    function sanitizeAlphanumeric(str) {
+        return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function generateOrgData() {
+        const adj = sanitizeAlphanumeric(
+            CONFIG.adjectives[Math.floor(Math.random() * CONFIG.adjectives.length)]
+        );
+        const noun = sanitizeAlphanumeric(
+            CONFIG.nouns[Math.floor(Math.random() * CONFIG.nouns.length)]
+        );
+        const orgName = `${adj}${noun}${getYYMMDD()}`;
+        const contactEmail = `${orgName}@${CONFIG.emailDomain}`;
+        return { orgName, contactEmail };
+    }
+
+    let orgData = generateOrgData();
+
+    function setNativeValue(element, value) {
+        if (!element || !value) return false;
+        if (element.value === value) return true;
+
+        const valueSetter = Object.getOwnPropertyDescriptor(element, 'value')?.set;
+        const prototype = Object.getPrototypeOf(element);
+        const prototypeValueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+
+        if (prototypeValueSetter && valueSetter !== prototypeValueSetter) {
+            prototypeValueSetter.call(element, value);
+        } else if (valueSetter) {
+            valueSetter.call(element, value);
+        } else {
+            element.value = value;
+        }
+
+        element.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+        element.dispatchEvent(new Event('blur', { bubbles: true }));
+        return true;
+    }
+
+    function queryAllDeep(selector, root = document) {
+        const results = [];
+        const walk = (node) => {
+            if (!node) return;
+            if (node.querySelectorAll) {
+                results.push(...node.querySelectorAll(selector));
+            }
+            const elements = node.querySelectorAll ? node.querySelectorAll('*') : [];
+            for (const el of elements) {
+                if (el.shadowRoot) {
+                    walk(el.shadowRoot);
+                }
+            }
+        };
+        walk(root);
+        return results;
+    }
+
+    function findOrgInput() {
+        const selectors = [
+            'input[name="organization[login]"]',
+            'input[name*="login"]',
+            'input[name*="org"]',
+            'input[id*="organization"]',
+            'input[id*="org"]',
+        ];
+
+        for (const sel of selectors) {
+            const found = queryAllDeep(sel).find(
+                (el) => el.type !== 'hidden' && el.type !== 'email'
+            );
+            if (found) return found;
+        }
+
+        const inputs = queryAllDeep('input').filter(
+            (el) => !['hidden', 'email', 'password', 'submit', 'checkbox', 'radio'].includes(el.type)
+        );
+
+        for (const input of inputs) {
+            const aria = (input.getAttribute('aria-label') || '').toLowerCase();
+            const placeholder = (input.getAttribute('placeholder') || '').toLowerCase();
+            if (
+                aria.includes('organization') ||
+                aria.includes('account name') ||
+                placeholder.includes('organization')
+            ) {
+                return input;
+            }
+
+            if (input.id) {
+                const label = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+                const labelText = (label?.textContent || '').toLowerCase();
+                if (labelText.includes('organization') || labelText.includes('account name')) {
+                    return input;
+                }
+            }
+        }
+
+        return inputs[0] || null;
+    }
+
+    function findEmailInput() {
+        const selectors = [
+            'input[name="organization[billing_email]"]',
+            'input[name="organization[profile_email]"]',
+            'input[type="email"]',
+            'input[name*="email"]',
+        ];
+
+        for (const sel of selectors) {
+            const found = queryAllDeep(sel).find((el) => el.type !== 'hidden');
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function selectPersonalAccount() {
+        const radios = queryAllDeep('input[type="radio"]');
+        for (const radio of radios) {
+            if (radio.checked) continue;
+
+            const val = (radio.value || '').toLowerCase();
+            const label = radio.id
+                ? document.querySelector(`label[for="${CSS.escape(radio.id)}"]`)
+                : radio.closest('label');
+            const labelText = (label?.textContent || '').toLowerCase();
+
+            if (
+                val.includes('personal') ||
+                val === 'user' ||
+                labelText.includes('my personal account')
+            ) {
+                radio.click();
+                return;
+            }
+        }
+
+        const selects = queryAllDeep('select');
+        for (const select of selects) {
+            const targetOption = Array.from(select.options).find((opt) =>
+                (opt.textContent || '').toLowerCase().includes('my personal account')
+            );
+            if (targetOption && select.value !== targetOption.value) {
+                setNativeValue(select, targetOption.value);
+                return;
+            }
+        }
+
+        const candidates = queryAllDeep('label, button, [role="radio"], [role="option"]');
+        for (const el of candidates) {
+            const text = (el.textContent || '').trim().toLowerCase();
+            if (text.includes('my personal account')) {
+                const isChecked =
+                    el.getAttribute('aria-checked') === 'true' ||
+                    el.getAttribute('aria-selected') === 'true' ||
+                    el.querySelector('input[type="radio"]')?.checked;
+
+                if (!isChecked) {
+                    el.click();
+                }
+                return;
+            }
+        }
+    }
+
+    function fillOrgForm() {
+        if (!window.location.pathname.startsWith('/account/organizations/new')) {
+            return;
+        }
+
+        const orgInput = findOrgInput();
+        const emailInput = findEmailInput();
+
+        if (orgInput && !orgInput.value) {
+            setNativeValue(orgInput, orgData.orgName);
+        }
+        if (emailInput && !emailInput.value) {
+            setNativeValue(emailInput, orgData.contactEmail);
+        }
+        selectPersonalAccount();
+    }
+
+    fillOrgForm();
+
+    const observer = new MutationObserver(() => {
+        fillOrgForm();
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+    });
+
+    document.addEventListener('turbo:load', () => {
+        orgData = generateOrgData();
+        fillOrgForm();
+    });
+})();
